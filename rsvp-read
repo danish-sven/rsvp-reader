@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+#
+# rsvp-read — Capture current selection and launch RSVP reader
+#
+# Install:
+#   cp rsvp-read ~/.local/bin/rsvp-read
+#   chmod +x ~/.local/bin/rsvp-read
+#
+# Set RSVP_READER_URL for hosted deployments (enables PWA protocol handler).
+# Set RSVP_READER_PATH to override the local HTML file location.
+# Default: looks for reader.html next to this script.
+#
+# ---- Hotkey configurations ----
+#
+# skhd (~/.skhdrc):
+#   ctrl + shift - r : ~/.local/bin/rsvp-read
+#
+# Hammerspoon (~/.hammerspoon/init.lua):
+#   hs.hotkey.bind({"ctrl", "shift"}, "r", function()
+#     hs.task.new(os.getenv("HOME") .. "/.local/bin/rsvp-read", nil):start()
+#   end)
+#
+# Raycast script command (~/.raycast/scripts/rsvp-read.sh):
+#   #!/bin/bash
+#   # @raycast.schemaVersion 1
+#   # @raycast.title RSVP Read Selection
+#   # @raycast.mode silent
+#   # @raycast.packageName RSVP
+#   ~/.local/bin/rsvp-read
+#
+# Automator Quick Action:
+#   1. Automator > New > Quick Action
+#   2. Add "Run Shell Script" action
+#   3. Shell: /bin/bash, input: no input
+#   4. Script: ~/.local/bin/rsvp-read
+#   5. Save as "RSVP Read"
+#   6. System Settings > Keyboard > Keyboard Shortcuts > Services
+#      > "RSVP Read" > assign shortcut (e.g. Ctrl+Shift+R)
+#
+# -----------------------------------
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+READER_PATH="${RSVP_READER_PATH:-${SCRIPT_DIR}/reader.html}"
+
+if [ ! -f "$READER_PATH" ]; then
+  echo "Reader not found: $READER_PATH" >&2
+  echo "Set RSVP_READER_PATH or place reader.html next to this script." >&2
+  exit 1
+fi
+
+# Copy current selection to clipboard
+osascript -e 'tell application "System Events" to keystroke "c" using command down' 2>/dev/null
+sleep 0.25
+
+# Grab clipboard
+TEXT="$(pbpaste 2>/dev/null || true)"
+
+if [ -z "$TEXT" ]; then
+  osascript -e 'display notification "No text selected" with title "RSVP Reader"' 2>/dev/null
+  exit 1
+fi
+
+# URL-encode
+ENCODED=$(printf '%s' "$TEXT" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read()))")
+
+# Try PWA protocol handler first (opens standalone PWA window if installed)
+if open "web+rsvp://read?text=${ENCODED}&autostart=1" 2>/dev/null; then
+  exit 0
+fi
+
+# Fallback: hosted URL or local file
+READER_URL="${RSVP_READER_URL:-file://${READER_PATH}}"
+open "${READER_URL}?text=${ENCODED}&autostart=1"

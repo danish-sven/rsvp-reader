@@ -1,0 +1,8 @@
+# Compiled binary
+rsvp
+
+# App bundle
+RSVP Reader.app/
+
+# macOS metadata
+.DS_Store
